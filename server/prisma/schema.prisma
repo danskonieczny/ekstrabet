@@ -1,0 +1,142 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum League {
+  PGEE
+  M2E
+}
+
+enum ContestScope {
+  PGEE
+  M2E
+  BOTH
+}
+
+enum ContestRole {
+  OWNER
+  MEMBER
+}
+
+model User {
+  id                 String          @id @default(cuid())
+  username           String          @unique
+  name               String
+  email              String?
+  avatar             String?
+  passwordHash       String
+  role               Role            @default(USER)
+  createdAt          DateTime        @default(now())
+  bets               Bet[]
+  sessions           Session[]
+  contestsOwned      Contest[]       @relation("ContestOwner")
+  contestMemberships ContestMember[]
+}
+
+model Team {
+  id          Int     @id
+  shortName   String  @unique
+  name        String
+  league      League
+  logo        String
+  homeMatches Match[] @relation("home")
+  awayMatches Match[] @relation("away")
+}
+
+model Match {
+  id            String   @id
+  round         Int
+  league        League
+  date          DateTime
+  timeConfirmed Boolean  @default(true)
+  homeTeamId    Int?
+  awayTeamId    Int?
+  homeScore     Int?
+  awayScore     Int?
+  isFinished    Boolean  @default(false)
+  stage         String?
+  stageGroup    String?
+  seasonId      Int
+  season        Season   @relation(fields: [seasonId], references: [id])
+  homeTeam      Team?    @relation("home", fields: [homeTeamId], references: [id])
+  awayTeam      Team?    @relation("away", fields: [awayTeamId], references: [id])
+  bets          Bet[]
+
+  @@index([league, round])
+  @@index([seasonId])
+}
+
+model Bet {
+  id            Int      @id @default(autoincrement())
+  userId        String
+  matchId       String
+  predictedHome Int
+  predictedAway Int
+  isNitro       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id])
+  match         Match    @relation(fields: [matchId], references: [id])
+
+  @@unique([userId, matchId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Season {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  isActive  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  matches   Match[]
+  contests  Contest[]
+}
+
+model Contest {
+  id         String          @id @default(cuid())
+  name       String
+  scope      ContestScope
+  inviteCode String          @unique
+  isOpen     Boolean         @default(true)
+  isSystem   Boolean         @default(false)
+  createdAt  DateTime        @default(now())
+  seasonId   Int
+  season     Season          @relation(fields: [seasonId], references: [id])
+  ownerId    String?
+  owner      User?           @relation("ContestOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  members    ContestMember[]
+
+  @@index([seasonId])
+}
+
+model ContestMember {
+  contestId String
+  userId    String
+  role      ContestRole @default(MEMBER)
+  joinedAt  DateTime    @default(now())
+  contest   Contest     @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([contestId, userId])
+  @@index([userId])
+}

@@ -10,15 +10,17 @@ import AdminUsersPage from "./pages/admin/AdminUsersPage";
 import AdminMatchesPage from "./pages/admin/AdminMatchesPage";
 import type { User } from "./types";
 import RulesPage from "./pages/RulesPage";
+import AdminTeamsPage from "./pages/admin/AdminTeamsPage";
+import AdminImportPage from "./pages/admin/AdminImportPage";
+
+const AdminRoute = ({ user, children }: { user: User; children: React.ReactNode }) => {
+    if (user.role !== "admin") return <Navigate to="/" replace />;
+    return <>{children}</>;
+};
 
 function App() {
     const { theme, toggleTheme } = useTheme();
     const { user, isAuthenticated, isLoading, error, login, logout, clearError } = useAuth();
-
-    const AdminRoute = ({ user, children }: { user: User; children: React.ReactNode }) => {
-        if (user.role !== "admin") return <Navigate to="/" replace />;
-        return <>{children}</>;
-    };
 
     // Ekran ładowania – przywracanie sesji z localStorage
     if (isLoading) {
@@ -57,7 +59,7 @@ function App() {
                 <Navbar currentUser={user} toggleTheme={toggleTheme} theme={theme} onLogout={logout} />
                 <main className="max-w-5xl mx-auto px-6 pt-20 pb-12">
                     <Routes>
-                        <Route path="/" element={<HomePage />} />
+                        <Route path="/" element={<HomePage currentUser={user} />} />
                         <Route path="/profile" element={<ProfilePage currentUser={user} />} />
                         <Route path="/rules" element={<RulesPage />} />
                         {/* <Route path="/tabela" element={<StandingsPage />} /> */}
@@ -75,6 +77,22 @@ function App() {
                             element={
                                 <AdminRoute user={user}>
                                     <AdminMatchesPage />
+                                </AdminRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/teams"
+                            element={
+                                <AdminRoute user={user}>
+                                    <AdminTeamsPage />
+                                </AdminRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/import"
+                            element={
+                                <AdminRoute user={user}>
+                                    <AdminImportPage />
                                 </AdminRoute>
                             }
                         />

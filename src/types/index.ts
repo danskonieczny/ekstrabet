@@ -18,6 +18,8 @@ export interface Match {
     homeScore?: number;
     awayScore?: number;
     isFinished: boolean;
+    stage?: string | null;
+    teamsKnown?: boolean;
 }
 
 export interface Bet {

@@ -7,8 +7,7 @@ export interface DataSource {
 
 // Docelowa funkcja do nadpisania gdy backend będzie gotowy
 export const fetchMatches = async () => {
-    // TODO: zastąpić wywołaniem API gdy backend będzie gotowy
-    // return await fetch('/api/matches').then(r => r.json())
-    const { matches } = await import("./matches");
-    return matches;
+    const res = await fetch("/api/matches");
+    if (!res.ok) throw new Error("Nie udało się pobrać meczów");
+    return res.json();
 };

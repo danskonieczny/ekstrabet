@@ -1,18 +1,19 @@
-import { useState } from "react";
-import { matches as initialMatches } from "../../data/matches";
-import { teams } from "../../data/matches";
+import { useState, useEffect } from "react";
+import { fetchMatches } from "../../data/dataSource";
+import { api } from "../../lib/api";
 import type { Match, League } from "../../types";
 import { Pencil, Trash2, Plus, Trophy } from "lucide-react";
 
-type TeamMap = Record<string, { id: number; shortName: string; name: string; league: "PGE Ekstraliga" | "2 Ekstraliga"; logo: string }>;
 
-const allTeams: TeamMap = Object.fromEntries(teams.map((t) => [t.shortName, t]));
+type TeamOption = { id: number; shortName: string; name: string; league: League };
+
 
 const emptyForm = {
     homeTeamId: "",
     awayTeamId: "",
     date: "",
     time: "",
+    timeConfirmed: true, // NOWE
     league: "PGE Ekstraliga" as League,
     round: 1,
     homeScore: "",
@@ -20,46 +21,286 @@ const emptyForm = {
     isFinished: false,
 };
 
+
 type MatchForm = typeof emptyForm;
 
+
+// ── Formularz ─────────────────────────────────────────────
+const MatchFormComponent = ({
+    form,
+    teams,
+    onChange,
+    onSave,
+    onCancel,
+    saveLabel,
+    allowNoTeams = false, // NOWE: mecze fazy finałowej mogą nie mieć drużyn
+}: {
+    form: MatchForm;
+    teams: TeamOption[];
+    onChange: (f: MatchForm) => void;
+    onSave: () => void;
+    onCancel: () => void;
+    saveLabel: string;
+    allowNoTeams?: boolean;
+}) => {
+    const availableTeams = teams.filter((t) => t.league === form.league).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+    const isValid =
+        form.date &&
+        ((form.homeTeamId && form.awayTeamId && form.homeTeamId !== form.awayTeamId) ||
+            (allowNoTeams && !form.homeTeamId && !form.awayTeamId));
+
+    return (
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 mb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {/* Liga */}
+                <div>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                        Liga
+                    </label>
+                    <select
+                        value={form.league}
+                        onChange={(e) => onChange({ ...form, league: e.target.value as League, homeTeamId: "", awayTeamId: "" })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                    >
+                        <option value="PGE Ekstraliga">PGE Ekstraliga</option>
+                        <option value="2 Ekstraliga">2 Ekstraliga</option>
+                    </select>
+                </div>
+
+                {/* Runda */}
+                <div>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                        Runda
+                    </label>
+                    <input
+                        type="number"
+                        min={1}
+                        value={form.round}
+                        onChange={(e) => onChange({ ...form, round: Number(e.target.value) })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                    />
+                </div>
+
+                {/* Data */}
+                <div>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                        Data
+                    </label>
+                    <input
+                        type="date"
+                        value={form.date}
+                        onChange={(e) => onChange({ ...form, date: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                    />
+                </div>
+
+                {/* Godzina — NOWE: przełącznik TBA */}
+                <div>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                        Godzina
+                    </label>
+                    <input
+                        type="time"
+                        value={form.time}
+                        disabled={!form.timeConfirmed}
+                        onChange={(e) => onChange({ ...form, time: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white disabled:opacity-40"
+                    />
+                    <label className="flex items-center gap-2 mt-2 text-xs text-zinc-500 dark:text-zinc-400 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={!form.timeConfirmed}
+                            onChange={(e) => onChange({ ...form, timeConfirmed: !e.target.checked })}
+                        />
+                        Godzina nieznana (TBA)
+                    </label>
+                </div>
+
+                {/* Gospodarz */}
+                <div>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                        Gospodarz
+                    </label>
+                    <select
+                        value={form.homeTeamId}
+                        onChange={(e) => onChange({ ...form, homeTeamId: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                    >
+                        <option value="">{allowNoTeams ? "Do ustalenia" : "Wybierz..."}</option>
+                        {availableTeams
+                            .filter((t) => t.shortName !== form.awayTeamId)
+                            .map((t) => (
+                                <option key={t.shortName} value={t.shortName}>
+                                    {t.name}
+                                </option>
+                            ))}
+                    </select>
+                </div>
+
+                {/* Gość */}
+                <div>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                        Gość
+                    </label>
+                    <select
+                        value={form.awayTeamId}
+                        onChange={(e) => onChange({ ...form, awayTeamId: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                    >
+                        <option value="">{allowNoTeams ? "Do ustalenia" : "Wybierz..."}</option>
+                        {availableTeams
+                            .filter((t) => t.shortName !== form.homeTeamId)
+                            .map((t) => (
+                                <option key={t.shortName} value={t.shortName}>
+                                    {t.name}
+                                </option>
+                            ))}
+                    </select>
+                </div>
+
+                {/* Mecz zakończony */}
+                <div className="flex items-center gap-3 pt-1">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                        <div
+                            onClick={() => onChange({ ...form, isFinished: !form.isFinished })}
+                            className={`w-10 h-5 rounded-full transition-colors relative cursor-pointer ${
+                                form.isFinished ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-600"
+                            }`}
+                        >
+                            <div
+                                className={`absolute top-0.5 w-4 h-4 rounded-full transition-all ${
+                                    form.isFinished ? "left-5 bg-white dark:bg-zinc-900" : "left-0.5 bg-white dark:bg-zinc-400"
+                                }`}
+                            />
+                        </div>
+                        <span className="text-sm text-zinc-700 dark:text-zinc-300">Mecz zakończony</span>
+                    </label>
+                </div>
+
+                {/* Wynik */}
+                {form.isFinished && (
+                    <>
+                        <div>
+                            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                                Wynik gospodarza
+                            </label>
+                            <input
+                                type="number"
+                                min={0}
+                                max={90}
+                                value={form.homeScore}
+                                onChange={(e) =>
+                                    onChange({ ...form, homeScore: e.target.value, awayScore: String(90 - Number(e.target.value)) })
+                                }
+                                className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
+                                Wynik gościa
+                            </label>
+                            <input
+                                type="number"
+                                value={form.awayScore}
+                                readOnly
+                                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 text-zinc-400 dark:text-zinc-500 text-sm cursor-not-allowed"
+                            />
+                            <p className="text-xs text-zinc-400 mt-1">Wyliczane automatycznie (90 – wynik gosp.)</p>
+                        </div>
+                    </>
+                )}
+            </div>
+
+            <div className="flex gap-3 mt-5 pt-5 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                    onClick={onSave}
+                    disabled={!isValid}
+                    className="px-5 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black text-sm font-semibold hover:bg-zinc-700 dark:hover:bg-zinc-200 disabled:opacity-40 active:scale-95 transition-all"
+                >
+                    {saveLabel}
+                </button>
+                <button
+                    onClick={onCancel}
+                    className="px-5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+                >
+                    Anuluj
+                </button>
+            </div>
+        </div>
+    );
+};
+
+
 const AdminMatchesPage = () => {
-    const [matches, setMatches] = useState<Match[]>(initialMatches);
+    const [matches, setMatches] = useState<Match[]>([]);
+    const [error, setError] = useState("");
+
+
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editForm, setEditForm] = useState<MatchForm>(emptyForm);
     const [showAddForm, setShowAddForm] = useState(false);
     const [newMatch, setNewMatch] = useState<MatchForm>(emptyForm);
     const [filterLeague, setFilterLeague] = useState<League>("PGE Ekstraliga");
+    const [teams, setTeams] = useState<TeamOption[]>([]);
+
+
+    const reload = async () => {
+        const [m, t] = await Promise.all([fetchMatches(), api<TeamOption[]>("/api/teams")]);
+        setMatches(m);
+        setTeams(t);
+    };
+
+
+    useEffect(() => {
+        reload().catch(() => setError("Nie udało się pobrać meczów"));
+    }, []);
+
 
     // ── Pomocnicze ────────────────────────────────────────────
-    const formToMatch = (form: MatchForm, id: string): Match => {
-        const homeTeam = allTeams[form.homeTeamId];
-        const awayTeam = allTeams[form.awayTeamId];
+    const toBody = (f: MatchForm) => ({
+        homeTeam: f.homeTeamId,
+        awayTeam: f.awayTeamId,
+        // NOWE: bez godziny zapisujemy placeholder 12:00 + timeConfirmed=false
+        date: new Date(`${f.date}T${f.timeConfirmed ? f.time || "18:00" : "12:00"}`).toISOString(),
+        timeConfirmed: f.timeConfirmed,
+        league: f.league,
+        round: Number(f.round),
+        isFinished: f.isFinished,
+        homeScore: f.isFinished ? Number(f.homeScore) : null,
+        awayScore: f.isFinished ? Number(f.awayScore) : null,
+    });
+
+
+    const matchToForm = (match: Match): MatchForm => {
+        const d = new Date(match.date);
+        const timeConfirmed = match.timeConfirmed !== false; // NOWE
+        const teamsKnown = match.teamsKnown !== false; // NOWE
         return {
-            id,
-            round: Number(form.round),
-            homeTeam,
-            awayTeam,
-            date: `${form.date}T${form.time || "18:00"}`,
-            league: form.league,
-            isFinished: form.isFinished,
-            homeScore: form.isFinished ? Number(form.homeScore) : undefined,
-            awayScore: form.isFinished ? Number(form.awayScore) : undefined,
+            homeTeamId: teamsKnown ? match.homeTeam.shortName : "",
+            awayTeamId: teamsKnown ? match.awayTeam.shortName : "",
+            date: d.toLocaleDateString("sv-SE"),
+            time: timeConfirmed ? d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) : "",
+            timeConfirmed,
+            league: match.league,
+            round: match.round,
+            homeScore: match.homeScore?.toString() ?? "",
+            awayScore: match.awayScore?.toString() ?? "",
+            isFinished: match.isFinished,
         };
     };
 
-    const matchToForm = (match: Match): MatchForm => ({
-        homeTeamId: match.homeTeam.shortName,
-        awayTeamId: match.awayTeam.shortName,
-        date: match.date.split("T")[0],
-        time: match.date.split("T")[1]?.slice(0, 5) ?? "18:00",
-        league: match.league,
-        round: match.round,
-        homeScore: match.homeScore?.toString() ?? "",
-        awayScore: match.awayScore?.toString() ?? "",
-        isFinished: match.isFinished,
-    });
+    const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
+        try {
+            await fn();
+            await reload();
+            setError("");
+            return true;
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Błąd zapisu");
+            return false;
+        }
+    };
 
-    const teamsForLeague = (league: League) => Object.values(allTeams).filter((t) => t.league === league);
 
     // ── Akcje ─────────────────────────────────────────────────
     const startEdit = (match: Match) => {
@@ -68,40 +309,37 @@ const AdminMatchesPage = () => {
         setShowAddForm(false);
     };
 
+
     const cancelEdit = () => {
         setEditingId(null);
         setEditForm(emptyForm);
     };
 
-    const saveEdit = () => {
+
+    const saveEdit = async () => {
         if (!editingId) return;
-        const payload = formToMatch(editForm, editingId);
-        console.log(`📦 PATCH /api/admin/matches/${editingId} — payload:`, JSON.stringify(payload, null, 2));
-        // TODO: zastąpić → PATCH /api/admin/matches/:id
-        setMatches((prev) => prev.map((m) => (m.id === editingId ? payload : m)));
-        cancelEdit();
+        const ok = await run(() =>
+            api(`/api/admin/matches/${editingId}`, { method: "PATCH", body: JSON.stringify(toBody(editForm)) }),
+        );
+        if (ok) cancelEdit();
     };
 
-    const deleteMatch = (id: string) => {
-        if (!confirm("Na pewno usunąć ten mecz?")) return;
-        console.log(`📦 DELETE /api/admin/matches/${id}`);
-        // TODO: zastąpić → DELETE /api/admin/matches/:id
-        setMatches((prev) => prev.filter((m) => m.id !== id));
+
+    const deleteMatch = async (id: string) => {
+        if (!confirm("Na pewno usunąć ten mecz? Zostaną też usunięte typy graczy na ten mecz.")) return;
+        await run(() => api(`/api/admin/matches/${id}`, { method: "DELETE" }));
     };
 
-    const addMatch = () => {
+
+    const addMatch = async () => {
         if (!newMatch.homeTeamId || !newMatch.awayTeamId || !newMatch.date) return;
-        const leaguePrefix = newMatch.league === "PGE Ekstraliga" ? "PGE" : "M2E";
-        const round = String(newMatch.round).padStart(2, "0");
-        const matchesInRound = matches.filter((m) => m.league === newMatch.league && m.round === newMatch.round).length + 1;
-        const id = `${leaguePrefix}-R${round}-M${matchesInRound}`;
-        const payload = formToMatch(newMatch, id);
-        console.log("📦 POST /api/admin/matches — payload:", JSON.stringify(payload, null, 2));
-        // TODO: zastąpić → POST /api/admin/matches
-        setMatches((prev) => [...prev, payload]);
-        setNewMatch(emptyForm);
-        setShowAddForm(false);
+        const ok = await run(() => api("/api/admin/matches", { method: "POST", body: JSON.stringify(toBody(newMatch)) }));
+        if (ok) {
+            setNewMatch(emptyForm);
+            setShowAddForm(false);
+        }
     };
+
 
     const formatMatchCount = (count: number): string => {
         if (count === 1) return "1 mecz";
@@ -109,8 +347,10 @@ const AdminMatchesPage = () => {
         return `${count} meczów`;
     };
 
+
     const filteredMatches = matches.filter((m) => m.league === filterLeague);
     const sortedMatches = [...filteredMatches].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
 
     // Grupuj mecze po rundach
     const matchesByRound = sortedMatches.reduce<Record<number, Match[]>>((acc, match) => {
@@ -122,194 +362,6 @@ const AdminMatchesPage = () => {
         .map(Number)
         .sort((a, b) => a - b);
 
-    // ── Formularz ─────────────────────────────────────────────
-    const MatchFormComponent = ({
-        form,
-        onChange,
-        onSave,
-        onCancel,
-        saveLabel,
-    }: {
-        form: MatchForm;
-        onChange: (f: MatchForm) => void;
-        onSave: () => void;
-        onCancel: () => void;
-        saveLabel: string;
-    }) => {
-        const availableTeams = teamsForLeague(form.league);
-        const isValid = form.homeTeamId && form.awayTeamId && form.homeTeamId !== form.awayTeamId && form.date;
-
-        return (
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 mb-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {/* Liga */}
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                            Liga
-                        </label>
-                        <select
-                            value={form.league}
-                            onChange={(e) => onChange({ ...form, league: e.target.value as League, homeTeamId: "", awayTeamId: "" })}
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                        >
-                            <option value="PGE Ekstraliga">PGE Ekstraliga</option>
-                            <option value="2 Ekstraliga">2 Ekstraliga</option>
-                        </select>
-                    </div>
-
-                    {/* Runda */}
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                            Runda
-                        </label>
-                        <input
-                            type="number"
-                            min={1}
-                            value={form.round}
-                            onChange={(e) => onChange({ ...form, round: Number(e.target.value) })}
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                        />
-                    </div>
-
-                    {/* Data */}
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                            Data
-                        </label>
-                        <input
-                            type="date"
-                            value={form.date}
-                            onChange={(e) => onChange({ ...form, date: e.target.value })}
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                        />
-                    </div>
-
-                    {/* Godzina */}
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                            Godzina
-                        </label>
-                        <input
-                            type="time"
-                            value={form.time}
-                            onChange={(e) => onChange({ ...form, time: e.target.value })}
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                        />
-                    </div>
-
-                    {/* Gospodarz */}
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                            Gospodarz
-                        </label>
-                        <select
-                            value={form.homeTeamId}
-                            onChange={(e) => onChange({ ...form, homeTeamId: e.target.value })}
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                        >
-                            <option value="">Wybierz...</option>
-                            {availableTeams
-                                .filter((t) => t.shortName !== form.awayTeamId)
-                                .map((t) => (
-                                    <option key={t.shortName} value={t.shortName}>
-                                        {t.name}
-                                    </option>
-                                ))}
-                        </select>
-                    </div>
-
-                    {/* Gość */}
-                    <div>
-                        <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                            Gość
-                        </label>
-                        <select
-                            value={form.awayTeamId}
-                            onChange={(e) => onChange({ ...form, awayTeamId: e.target.value })}
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                        >
-                            <option value="">Wybierz...</option>
-                            {availableTeams
-                                .filter((t) => t.shortName !== form.homeTeamId)
-                                .map((t) => (
-                                    <option key={t.shortName} value={t.shortName}>
-                                        {t.name}
-                                    </option>
-                                ))}
-                        </select>
-                    </div>
-
-                    {/* Mecz zakończony */}
-                    <div className="flex items-center gap-3 pt-1">
-                        <label className="flex items-center gap-2 cursor-pointer">
-                            <div
-                                onClick={() => onChange({ ...form, isFinished: !form.isFinished })}
-                                className={`w-10 h-5 rounded-full transition-colors relative cursor-pointer ${
-                                    form.isFinished ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-600"
-                                }`}
-                            >
-                                <div
-                                    className={`absolute top-0.5 w-4 h-4 rounded-full transition-all ${
-                                        form.isFinished ? "left-5 bg-white dark:bg-zinc-900" : "left-0.5 bg-white dark:bg-zinc-400"
-                                    }`}
-                                />
-                            </div>
-                            <span className="text-sm text-zinc-700 dark:text-zinc-300">Mecz zakończony</span>
-                        </label>
-                    </div>
-
-                    {/* Wynik */}
-                    {form.isFinished && (
-                        <>
-                            <div>
-                                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                                    Wynik gospodarza
-                                </label>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    max={90}
-                                    value={form.homeScore}
-                                    onChange={(e) =>
-                                        onChange({ ...form, homeScore: e.target.value, awayScore: String(90 - Number(e.target.value)) })
-                                    }
-                                    className="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5 uppercase tracking-widest">
-                                    Wynik gościa
-                                </label>
-                                <input
-                                    type="number"
-                                    value={form.awayScore}
-                                    readOnly
-                                    className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 text-zinc-400 dark:text-zinc-500 text-sm cursor-not-allowed"
-                                />
-                                <p className="text-xs text-zinc-400 mt-1">Wyliczane automatycznie (90 – wynik gosp.)</p>
-                            </div>
-                        </>
-                    )}
-                </div>
-
-                <div className="flex gap-3 mt-5 pt-5 border-t border-zinc-100 dark:border-zinc-800">
-                    <button
-                        onClick={onSave}
-                        disabled={!isValid}
-                        className="px-5 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black text-sm font-semibold hover:bg-zinc-700 dark:hover:bg-zinc-200 disabled:opacity-40 active:scale-95 transition-all"
-                    >
-                        {saveLabel}
-                    </button>
-                    <button
-                        onClick={onCancel}
-                        className="px-5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-                    >
-                        Anuluj
-                    </button>
-                </div>
-            </div>
-        );
-    };
 
     // ── Render ────────────────────────────────────────────────
     return (
@@ -333,16 +385,22 @@ const AdminMatchesPage = () => {
                 </button>
             </div>
 
+
+            {error && <div className="mb-4 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-500">{error}</div>}
+
+
             {/* Formularz dodawania */}
             {showAddForm && (
                 <MatchFormComponent
                     form={newMatch}
+                    teams={teams}
                     onChange={setNewMatch}
                     onSave={addMatch}
                     onCancel={() => setShowAddForm(false)}
                     saveLabel="Dodaj mecz"
                 />
             )}
+
 
             {/* Filtr ligowy */}
             <div className="flex gap-2 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-xl w-fit mb-6">
@@ -363,14 +421,17 @@ const AdminMatchesPage = () => {
                 ))}
             </div>
 
+
             {/* Lista meczów pogrupowana po rundach */}
             {rounds.length === 0 && <p className="text-center text-zinc-400 dark:text-zinc-500 text-sm py-10">Brak meczów</p>}
+
 
             <div className="space-y-6">
                 {rounds.map((round) => {
                     const roundMatches = matchesByRound[round];
                     const allFinished = roundMatches.every((m) => m.isFinished);
                     const someFinished = roundMatches.some((m) => m.isFinished);
+
 
                     return (
                         <div key={round}>
@@ -396,12 +457,17 @@ const AdminMatchesPage = () => {
                                 <span className="text-xs text-zinc-400 dark:text-zinc-500">{roundMatches.length} meczów</span>
                             </div>
 
+
                             {/* Mecze rundy */}
                             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
                                 {roundMatches.map((match, index) => {
                                     const isEditing = editingId === match.id;
                                     const isLast = index === roundMatches.length - 1;
                                     const matchDate = new Date(match.date);
+                                    const teamsKnown = match.teamsKnown !== false; // NOWE
+                                    const timeKnown = match.timeConfirmed !== false; // NOWE
+                                    const title = teamsKnown ? `${match.homeTeam.name} vs ${match.awayTeam.name}` : (match.stage ?? "Do ustalenia"); // NOWE
+
 
                                     return (
                                         <div key={match.id}>
@@ -417,26 +483,32 @@ const AdminMatchesPage = () => {
                                                             {matchDate.toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}
                                                         </p>
                                                         <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-0.5">
-                                                            {matchDate.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}
+                                                            {timeKnown
+                                                                ? matchDate.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })
+                                                                : "TBA"}
                                                         </p>
                                                     </div>
+
 
                                                     {/* Mecz */}
                                                     <div className="flex-1 min-w-0">
                                                         {/* Desktop: jedna linia */}
                                                         <p className="hidden sm:block text-sm font-medium text-zinc-900 dark:text-white truncate">
-                                                            {match.homeTeam.name} vs {match.awayTeam.name}
+                                                            {title}
                                                         </p>
                                                         {/* Mobile: dwie linie */}
                                                         <div className="sm:hidden">
                                                             <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
-                                                                {match.homeTeam.shortName}
+                                                                {teamsKnown ? match.homeTeam.shortName : (match.stage ?? "Do ustalenia")}
                                                             </p>
-                                                            <p className="text-xs text-zinc-400 dark:text-zinc-500">
-                                                                vs {match.awayTeam.shortName}
-                                                            </p>
+                                                            {teamsKnown && (
+                                                                <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                                                                    vs {match.awayTeam.shortName}
+                                                                </p>
+                                                            )}
                                                         </div>
                                                     </div>
+
 
                                                     {/* Wynik lub status */}
                                                     <div className="w-16 sm:w-24 text-center shrink-0">
@@ -454,6 +526,7 @@ const AdminMatchesPage = () => {
                                                             </span>
                                                         )}
                                                     </div>
+
 
                                                     {/* Akcje */}
                                                     <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -475,6 +548,7 @@ const AdminMatchesPage = () => {
                                                 </div>
                                             )}
 
+
                                             {/* Formularz edycji inline */}
                                             {isEditing && (
                                                 <div
@@ -483,14 +557,19 @@ const AdminMatchesPage = () => {
                                                     }`}
                                                 >
                                                     <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-widest mb-4">
-                                                        Edytujesz: {match.homeTeam.shortName} vs {match.awayTeam.shortName}
+                                                        Edytujesz:{" "}
+                                                        {teamsKnown
+                                                            ? `${match.homeTeam.shortName} vs ${match.awayTeam.shortName}`
+                                                            : (match.stage ?? "Do ustalenia")}
                                                     </p>
                                                     <MatchFormComponent
                                                         form={editForm}
+                                                        teams={teams}
                                                         onChange={setEditForm}
                                                         onSave={saveEdit}
                                                         onCancel={cancelEdit}
                                                         saveLabel="Zapisz zmiany"
+                                                        allowNoTeams={!!match.stage}
                                                     />
                                                 </div>
                                             )}
@@ -505,5 +584,6 @@ const AdminMatchesPage = () => {
         </>
     );
 };
+
 
 export default AdminMatchesPage;

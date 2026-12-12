@@ -4,10 +4,11 @@ import MatchCard from "./MatchCard";
 interface MatchListProps {
     matches: Match[];
     onBet: (matchId: string) => void;
+    onClearBet?: (matchId: string) => void;
     bets: Record<string, { home: number; away: number; isNitro: boolean }>;
 }
 
-const MatchList = ({ matches, onBet, bets }: MatchListProps) => {
+const MatchList = ({ matches, onBet, onClearBet, bets }: MatchListProps) => {
     const upcoming = matches.filter((m) => !m.isFinished);
     const finished = matches.filter((m) => m.isFinished);
 
@@ -20,7 +21,13 @@ const MatchList = ({ matches, onBet, bets }: MatchListProps) => {
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {upcoming.map((match) => (
-                            <MatchCard key={match.id} match={match} onBet={onBet} existingBet={bets[match.id]} />
+                            <MatchCard
+                                key={match.id}
+                                match={match}
+                                onBet={onBet}
+                                onClearBet={onClearBet}
+                                existingBet={bets[match.id]}
+                            />
                         ))}
                     </div>
                 </section>

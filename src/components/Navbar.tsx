@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { Sun, Moon, LogOut, Users, Shield } from "lucide-react";
+import { Sun, Moon, LogOut, Users, Shield, Flag, Download } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import type { User } from "../types";
 import type { Theme } from "../hooks/useTheme";
@@ -137,6 +137,20 @@ const Navbar = ({ currentUser, toggleTheme, theme, onLogout }: NavbarProps) => {
                                         >
                                             <Shield size={15} className="text-zinc-400" />
                                             Mecze
+                                        </Link>
+                                        <Link
+                                            to="/admin/teams"
+                                            className="flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+                                        >
+                                            <Flag size={15} className="text-zinc-400" />
+                                            Drużyny
+                                        </Link>
+                                        <Link
+                                            to="/admin/import"
+                                            className="flex items-center gap-3 px-4 py-2.5 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+                                        >
+                                            <Download size={15} className="text-zinc-400" />
+                                            Import terminarza
                                         </Link>
                                     </>
                                 )}

@@ -84,6 +84,114 @@
     "isFinished": false
   },
   {
+    "id": "PGEE-R03-M01",
+    "round": 3,
+    "homeTeamId": "CZE",
+    "awayTeamId": "TOR",
+    "date": "2026-04-24T18:00:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R03-M02",
+    "round": 3,
+    "homeTeamId": "LUB",
+    "awayTeamId": "ZIE",
+    "date": "2026-04-24T20:30:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R03-M03",
+    "round": 3,
+    "homeTeamId": "LES",
+    "awayTeamId": "GOR",
+    "date": "2026-04-26T17:00:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R03-M04",
+    "round": 3,
+    "homeTeamId": "GRU",
+    "awayTeamId": "WRO",
+    "date": "2026-04-26T19:30:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R04-M01",
+    "round": 4,
+    "homeTeamId": "ZIE",
+    "awayTeamId": "CZE",
+    "date": "2026-05-01T18:00:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R04-M02",
+    "round": 4,
+    "homeTeamId": "TOR",
+    "awayTeamId": "GRU",
+    "date": "2026-05-03T17:00:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R04-M03",
+    "round": 4,
+    "homeTeamId": "WRO",
+    "awayTeamId": "LES",
+    "date": "2026-05-03T19:30:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R04-M04",
+    "round": 4,
+    "homeTeamId": "GOR",
+    "awayTeamId": "LUB",
+    "date": "2026-05-24T19:30:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R05-M01",
+    "round": 5,
+    "homeTeamId": "TOR",
+    "awayTeamId": "ZIE",
+    "date": "2026-05-08T18:00:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R05-M02",
+    "round": 5,
+    "homeTeamId": "GRU",
+    "awayTeamId": "LES",
+    "date": "2026-05-08T20:30:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R05-M03",
+    "round": 5,
+    "homeTeamId": "CZE",
+    "awayTeamId": "GOR",
+    "date": "2026-05-10T17:00:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "PGEE-R05-M04",
+    "round": 5,
+    "homeTeamId": "LUB",
+    "awayTeamId": "WRO",
+    "date": "2026-05-10T19:30:00",
+    "league": "PGE Ekstraliga",
+    "isFinished": false
+  },
+  {
     "id": "M2E-R01-M01",
     "round": 1,
     "homeTeamId": "OST",
@@ -166,6 +274,42 @@
     "homeTeamId": "POZ",
     "awayTeamId": "RZE",
     "date": "2026-04-28T18:00:00",
+    "league": "2 Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "M2E-R03-M01",
+    "round": 3,
+    "homeTeamId": "LOD",
+    "awayTeamId": "RYB",
+    "date": "2026-04-19T13:00:00",
+    "league": "2 Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "M2E-R03-M02",
+    "round": 3,
+    "homeTeamId": "BYD",
+    "awayTeamId": "POZ",
+    "date": "2026-04-19T15:15:00",
+    "league": "2 Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "M2E-R03-M03",
+    "round": 3,
+    "homeTeamId": "RZE",
+    "awayTeamId": "KRO",
+    "date": "2026-04-21T19:00:00",
+    "league": "2 Ekstraliga",
+    "isFinished": false
+  },
+  {
+    "id": "M2E-R03-M04",
+    "round": 3,
+    "homeTeamId": "PIL",
+    "awayTeamId": "OST",
+    "date": "2026-04-26T15:15:00",
     "league": "2 Ekstraliga",
     "isFinished": false
   }

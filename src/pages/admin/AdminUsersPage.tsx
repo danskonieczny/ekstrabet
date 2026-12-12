@@ -1,15 +1,33 @@
-import { useState } from "react";
-import { mockUsers } from "../../data/users";
+import { useState, useEffect } from "react";
+import { api } from "../../lib/api";
 import type { User } from "../../types";
-import { Pencil, Trash2, Plus, X, Check } from "lucide-react";
+import { Pencil, Trash2, Plus, X, Check, KeyRound } from "lucide-react";
 
-// TODO: zastąpić → GET /api/admin/users
 const AdminUsersPage = () => {
-    const [users, setUsers] = useState<User[]>(mockUsers);
+    const [users, setUsers] = useState<User[]>([]);
+    const [error, setError] = useState("");
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editForm, setEditForm] = useState<Partial<User>>({});
     const [showAddForm, setShowAddForm] = useState(false);
-    const [newUser, setNewUser] = useState({ username: "", name: "", role: "user" as User["role"] });
+    const [newUser, setNewUser] = useState({ username: "", name: "", password: "", role: "user" as User["role"] });
+
+    const reload = async () => setUsers(await api<User[]>("/api/admin/users"));
+
+    useEffect(() => {
+        reload().catch((e) => setError(e instanceof Error ? e.message : "Nie udało się pobrać użytkowników"));
+    }, []);
+
+    const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
+        try {
+            await fn();
+            await reload();
+            setError("");
+            return true;
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Błąd zapisu");
+            return false;
+        }
+    };
 
     const startEdit = (user: User) => {
         setEditingId(user.id);
@@ -21,57 +39,53 @@ const AdminUsersPage = () => {
         setEditForm({});
     };
 
-    const saveEdit = (id: string) => {
-        const user = users.find((u) => u.id === id);
-        if (!user) return;
-
-        // Payload wysyłany do API – tylko zmienione pola
+    const saveEdit = async (id: string) => {
         const payload = {
-            username: editForm.username?.trim() ?? user.username,
-            name: editForm.name?.trim() ?? user.name,
-            role: editForm.role ?? user.role,
+            username: editForm.username?.trim(),
+            name: editForm.name?.trim(),
+            role: editForm.role,
         };
-
-        console.log(`📦 PATCH /api/admin/users/${id} — payload:`, JSON.stringify(payload, null, 2));
-
-        // TODO: zastąpić → PATCH /api/admin/users/:id
-        setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, ...payload } : u)));
-        cancelEdit();
+        const ok = await run(() => api(`/api/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(payload) }));
+        if (ok) cancelEdit();
     };
 
-    const deleteUser = (id: string) => {
-        if (!confirm("Na pewno usunąć tego użytkownika?")) return;
-
-        console.log(`📦 DELETE /api/admin/users/${id}`);
-
-        // TODO: zastąpić → DELETE /api/admin/users/:id
-        setUsers((prev) => prev.filter((u) => u.id !== id));
+    const resetPassword = async (user: User) => {
+        const password = prompt(`Nowe hasło dla ${user.username} (min. 8 znaków):`);
+        if (!password) return;
+        await run(() => api(`/api/admin/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ password }) }));
     };
 
-    const addUser = () => {
-        if (!newUser.username.trim()) return;
-
-        // Payload wysyłany do API – bez id i totalPoints (nadaje baza)
-        const payload = {
-            username: newUser.username.trim(),
-            name: newUser.name.trim(),
-            role: newUser.role,
-        };
-
-        console.log("📦 POST /api/admin/users — payload:", JSON.stringify(payload, null, 2));
-
-        // TODO: zastąpić → POST /api/admin/users
-        // Lokalnie dodajemy z tymczasowym id (docelowo przyjdzie z odpowiedzi API)
-        const created: User = {
-            id: crypto.randomUUID(),
-            // totalPoints: 0,
-            ...payload,
-        };
-
-        setUsers((prev) => [...prev, created]);
-        setNewUser({ username: "", name: "", role: "user" });
-        setShowAddForm(false);
+    const deleteUser = async (id: string) => {
+        if (!confirm("Na pewno usunąć tego użytkownika? Zostaną też usunięte jego typy.")) return;
+        await run(() => api(`/api/admin/users/${id}`, { method: "DELETE" }));
     };
+
+    const addUser = async () => {
+        if (!newUser.username.trim() || !newUser.name.trim() || newUser.password.length < 8) return;
+        const ok = await run(() =>
+            api("/api/admin/users", {
+                method: "POST",
+                body: JSON.stringify({
+                    username: newUser.username.trim(),
+                    name: newUser.name.trim(),
+                    password: newUser.password,
+                    role: newUser.role,
+                }),
+            }),
+        );
+        if (ok) {
+            setNewUser({ username: "", name: "", password: "", role: "user" });
+            setShowAddForm(false);
+        }
+    };
+
+    const inputCls =
+        "px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white";
+    const cellInputCls =
+        "px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white";
+    const iconBtn =
+        "w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors";
+    const gridCols = "grid-cols-[2rem_1fr_1fr_6rem_6.5rem]";
 
     return (
         <>
@@ -91,7 +105,8 @@ const AdminUsersPage = () => {
                 </button>
             </div>
 
-            {/* Formularz dodawania */}
+            {error && <div className="mb-4 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-500">{error}</div>}
+
             {showAddForm && (
                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 mb-6">
                     <h2 className="text-sm font-semibold text-zinc-900 dark:text-white mb-4">Nowy użytkownik</h2>
@@ -101,19 +116,33 @@ const AdminUsersPage = () => {
                             placeholder="Login"
                             value={newUser.username}
                             onChange={(e) => setNewUser((prev) => ({ ...prev, username: e.target.value }))}
-                            className="flex-1 min-w-[160px] px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                            className={`flex-1 min-w-[160px] ${inputCls}`}
+                        />
+                        <input
+                            type="text"
+                            placeholder="Imię"
+                            value={newUser.name}
+                            onChange={(e) => setNewUser((prev) => ({ ...prev, name: e.target.value }))}
+                            className={`flex-1 min-w-[160px] ${inputCls}`}
+                        />
+                        <input
+                            type="password"
+                            placeholder="Hasło startowe (min. 8 znaków)"
+                            value={newUser.password}
+                            onChange={(e) => setNewUser((prev) => ({ ...prev, password: e.target.value }))}
+                            className={`flex-1 min-w-[160px] ${inputCls}`}
                         />
                         <select
                             value={newUser.role}
                             onChange={(e) => setNewUser((prev) => ({ ...prev, role: e.target.value as User["role"] }))}
-                            className="px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                            className={inputCls}
                         >
                             <option value="user">Użytkownik</option>
                             <option value="admin">Admin</option>
                         </select>
                         <button
                             onClick={addUser}
-                            disabled={!newUser.username.trim()}
+                            disabled={!newUser.username.trim() || !newUser.name.trim() || newUser.password.length < 8}
                             className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black text-sm font-semibold hover:bg-zinc-700 dark:hover:bg-zinc-200 disabled:opacity-40 transition-all"
                         >
                             Zapisz
@@ -128,18 +157,15 @@ const AdminUsersPage = () => {
                 </div>
             )}
 
-            {/* Tabela użytkowników */}
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
-                {/* Nagłówek */}
-                <div className="grid grid-cols-[2rem_1fr_6rem_6rem_6rem] gap-4 px-5 py-3 border-b border-zinc-100 dark:border-zinc-800">
-                    {["#", "Login", "Rola", "Punkty", ""].map((h) => (
-                        <span key={h} className="text-xs font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">
+                <div className={`grid ${gridCols} gap-4 px-5 py-3 border-b border-zinc-100 dark:border-zinc-800`}>
+                    {["#", "Login", "Imię", "Rola", ""].map((h, i) => (
+                        <span key={i} className="text-xs font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">
                             {h}
                         </span>
                     ))}
                 </div>
 
-                {/* Wiersze */}
                 {users.map((user, index) => {
                     const isEditing = editingId === user.id;
                     const isLast = index === users.length - 1;
@@ -147,50 +173,40 @@ const AdminUsersPage = () => {
                     return (
                         <div
                             key={user.id}
-                            className={`grid grid-cols-[2rem_1fr_6rem_6rem_6rem] gap-4 items-center px-5 py-3.5 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40 ${
+                            className={`grid ${gridCols} gap-4 items-center px-5 py-3.5 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/40 ${
                                 !isLast ? "border-b border-zinc-100 dark:border-zinc-800" : ""
                             }`}
                         >
-                            {/* Pozycja */}
                             <span className="text-sm text-zinc-400 dark:text-zinc-500">{index + 1}</span>
 
-                            {/* Login */}
                             {isEditing ? (
                                 <input
                                     type="text"
                                     value={editForm.username ?? ""}
                                     onChange={(e) => setEditForm((prev) => ({ ...prev, username: e.target.value }))}
-                                    className="px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
+                                    className={cellInputCls}
                                     autoFocus
                                 />
                             ) : (
-                                <div className="flex items-center gap-2.5">
+                                <div className="flex items-center gap-2.5 min-w-0">
                                     <div className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-900 dark:text-white shrink-0">
                                         {user.username.charAt(0).toUpperCase()}
                                     </div>
-                                    <span className="text-sm font-medium text-zinc-900 dark:text-white">{user.username}</span>
+                                    <span className="text-sm font-medium text-zinc-900 dark:text-white truncate">{user.username}</span>
                                 </div>
                             )}
 
-                            {/* Name */}
                             {isEditing ? (
                                 <input
                                     type="text"
                                     value={editForm.name ?? ""}
                                     onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
-                                    className="px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 text-zinc-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
-                                    autoFocus
+                                    className={cellInputCls}
                                 />
                             ) : (
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-7 h-7 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-900 dark:text-white shrink-0">
-                                        {user.name.charAt(0).toUpperCase()}
-                                    </div>
-                                    <span className="text-sm font-medium text-zinc-900 dark:text-white">{user.name}</span>
-                                </div>
+                                <span className="text-sm text-zinc-900 dark:text-white truncate">{user.name}</span>
                             )}
 
-                            {/* Rola */}
                             {isEditing ? (
                                 <select
                                     value={editForm.role ?? "user"}
@@ -212,10 +228,6 @@ const AdminUsersPage = () => {
                                 </span>
                             )}
 
-                            {/* Punkty */}
-                            {/* <span className="text-sm font-semibold text-zinc-900 dark:text-white">{user.totalPoints}</span> */}
-
-                            {/* Akcje */}
                             <div className="flex items-center gap-1.5 justify-end">
                                 {isEditing ? (
                                     <>
@@ -226,22 +238,17 @@ const AdminUsersPage = () => {
                                         >
                                             <Check size={13} />
                                         </button>
-                                        <button
-                                            onClick={cancelEdit}
-                                            className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
-                                            aria-label="Anuluj"
-                                        >
+                                        <button onClick={cancelEdit} className={iconBtn} aria-label="Anuluj">
                                             <X size={13} />
                                         </button>
                                     </>
                                 ) : (
                                     <>
-                                        <button
-                                            onClick={() => startEdit(user)}
-                                            className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
-                                            aria-label="Edytuj"
-                                        >
+                                        <button onClick={() => startEdit(user)} className={iconBtn} aria-label="Edytuj">
                                             <Pencil size={13} />
+                                        </button>
+                                        <button onClick={() => resetPassword(user)} className={iconBtn} aria-label="Resetuj hasło">
+                                            <KeyRound size={13} />
                                         </button>
                                         <button
                                             onClick={() => deleteUser(user.id)}
